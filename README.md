@@ -6,7 +6,7 @@ A zero-dependency, lossless file compression CLI tool written from scratch in pu
 
 `huffz` compresses any text or binary file without losing a single bit of data and restores it byte-for-byte to its original state.
 
-How it works under the hood:
+How it works:
 - Scans the input file and builds a frequency table for all 256 possible byte values.
 - Uses a custom **Min-Heap** to construct an optimal prefix-free binary tree, assigning shorter bit codes to frequent bytes and longer codes to rare ones.
 - Packs the resulting variable-length codes bit-by-bit into a compact `.huffz` binary archive.
