@@ -1,75 +1,111 @@
 # huffz
 
-A zero-dependency, lossless file compression CLI tool written from scratch in pure C using **Huffman Coding**.
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-WebAssembly-58a6ff?style=for-the-badge&logo=webassembly&logoColor=white)](https://daukey.github.io/huffz/)
+[![Language](https://img.shields.io/badge/Language-C11-blue?style=for-the-badge&logo=c&logoColor=white)](#)
 
-## What It Does
+A lightweight, zero-dependency lossless file compression CLI tool written in pure C using **Huffman Coding**, complete with a client-side **WebAssembly (WASM)** live demo.
 
-`huffz` compresses any text or binary file without losing a single bit of data and restores it byte-for-byte to its original state.
-
-How it works:
-- Scans the input file and builds a frequency table for all 256 possible byte values.
-- Uses a custom **Min-Heap** to construct an optimal prefix-free binary tree, assigning shorter bit codes to frequent bytes and longer codes to rare ones.
-- Packs the resulting variable-length codes bit-by-bit into a compact `.huffz` binary archive.
-
-Decompressing a `.huffz` archive reconstructs the exact Huffman tree from its header and restores the original file with identical SHA-256 checksums.
+👉 **Try it in your browser (no server upload):** [https://daukey.github.io/huffz/](https://daukey.github.io/huffz/)
 
 ---
 
-## Build & Usage
+## How It Works
 
-### 1. Build
+### Compression (`-c`)
+1. **Frequency Analysis:** Scans the input stream and counts occurrences of all 256 possible byte values in a direct-addressed array (`uint64_t[256]`).
+2. **Tree Construction:** Pushes all active symbols into an array-based **Min-Heap** and repeatedly merges the two lowest-frequency nodes until a single Huffman binary tree remains.
+3. **Prefix Code Generation:** Runs a recursive DFS over the tree (`0` for left, `1` for right) to generate prefix-free variable-length bit codes — frequent bytes get shorter codes.
+4. **Header & Bitwise Encoding:** Writes the `.huffz` header (magic signature `HUFZ`, original file metadata, and symbol frequencies) followed by the packed bitstream using a 4 KB buffered `BitWriter`.
 
-**With Make (Windows / MinGW):**
-```bash
-mingw32-make
+### Decompression (`-d`)
+1. **Validation & Tree Rebuild:** Verifies the `HUFZ` magic signature, reads the stored frequency table, and deterministically reconstructs the exact same Huffman tree.
+2. **Bitwise Decoding:** Streams bits through `BitReader` and walks the tree from root to leaf, emitting each original byte until the exact original byte count is restored.
+
+---
+
+## Project Structure
+
+```text
+huffz/
+├── .github/
+│   └── workflows/
+│       └── pages.yml        # Automated Emscripten WASM build & GitHub Pages deploy
+├── include/                 # Header files (huffman.h, heap.h, bitio.h)
+├── src/
+│   ├── main.c               # CLI entry point
+│   ├── huffman.c            # Frequency analysis, tree builder, compress/decompress
+│   ├── heap.c               # Array-based Min-Heap priority queue
+│   └── bitio.c              # Bit-level buffered file I/O
+├── web/
+│   ├── wasm_bridge.c        # Emscripten C-to-JS exported bindings
+│   └── index.html           # Browser drag-and-drop UI & header frequency viewer
+├── samples/
+│   └── test.txt             # Sample text file for benchmarking
+└── Makefile
 ```
-*(Outputs the binary to `build/huffz.exe`.)*
 
-**With GCC directly (Linux / macOS / Windows):**
+---
+
+## Build & Usage (CLI)
+
+### Build
+
+```bash
+make
+```
+
+Or compile manually with GCC:
+
 ```bash
 gcc -O2 -Wall -Wextra -Iinclude src/main.c src/huffman.c src/heap.c src/bitio.c -o huffz
 ```
 
-### 2. Run
-
-**Compress a file (`-c`):**
-```bash
-./build/huffz.exe -c samples/test.txt out/test.huffz
-```
-
-**Decompress an archive (`-d`):**
-```bash
-./build/huffz.exe -d out/test.huffz out/decoded.txt
-```
-
-### 3. Test & Clean
+### Usage
 
 ```bash
-mingw32-make test   # Build, compress, and decompress samples/test.txt
-mingw32-make clean  # Remove build/ and out/ directories
+# Compress a file
+./huffz -c samples/test.txt output.huffz
+
+# Decompress an archive
+./huffz -d output.huffz restored.txt
 ```
 
 ---
 
-## Benchmark (`samples/test.txt`)
+## Benchmark
 
-| Operation | Input Size | Output Size | Space Saved | Time |
-| :--- | :---: | :---: | :---: | :---: |
-| Compress (`-c`) | 64,200 bytes | 36,048 bytes | **43.85%** | 1.00 ms |
-| Decompress (`-d`) | 36,048 bytes | 64,200 bytes | Lossless (SHA-256 verified) | 2.00 ms |
+Tested on `samples/test.txt` with verified **SHA-256** lossless round-trip integrity:
+
+| Metric | Value |
+| :--- | :--- |
+| **Input Size** | 64,200 bytes |
+| **Compressed Size** | 36,048 bytes |
+| **Space Savings** | **43.85%** |
+| **Compression Time** | ~1.00 ms |
+| **Decompression Time** | ~2.00 ms |
+| **Integrity** | Lossless (SHA-256 verified) |
 
 ---
 
-## Architecture
+## Algorithm & Complexity
 
-- **Min-Heap (`heap.c`):** Extracts the lowest-frequency nodes in `O(log n)` time to build the Huffman tree.
-- **Bit-Level I/O (`bitio.c`):** Buffers individual bits using bitwise operations (`<<`, `|`, `>>`) and handles byte alignment/padding flush.
-- **Custom `.huffz` Format (`huffman.c`):** Stores a `HUFZ` magic header, original file size, and a compact frequency table containing only present bytes. Safely handles edge cases like empty files and single-symbol files.
+Let $N$ be the input file size in bytes and $k \le 256$ be the number of unique byte symbols.
 
-```text
-huffz/
-├── include/          # Public headers (bitio.h, heap.h, huffman.h)
-├── src/              # Core engine & CLI (bitio.c, heap.c, huffman.c, main.c)
-├── samples/test.txt  # Sample input file
-└── Makefile          # Build, test, and clean targets
-```
+| Stage | Data Structure | Time Complexity |
+| :--- | :--- | :--- |
+| **Frequency Analysis** | Direct-addressed array (`uint64_t[256]`) | `O(N)` |
+| **Tree Construction** | Array-based Min-Heap (Priority Queue) | `O(k log k)` |
+| **Code Generation** | Binary Tree + Recursive DFS | `O(k)` |
+| **Encoding / Decoding** | Buffered Bitwise I/O + Tree Traversal | `O(N)` |
+
+Because $k$ is bounded by 256, tree construction runs in effectively constant time, making overall compression and decompression strictly linear `O(N)` with constant memory overhead.
+
+---
+
+## WebAssembly Demo Architecture
+
+The browser demo at [daukey.github.io/huffz](https://daukey.github.io/huffz/) does not reimplement Huffman coding in JavaScript. Instead:
+
+1. GitHub Actions compiles `src/huffman.c`, `src/heap.c`, `src/bitio.c`, and `web/wasm_bridge.c` into `huffz.wasm` + `huffz.js` using Emscripten.
+2. Dropped files or sandbox text are written into Emscripten's virtual `MEMFS` filesystem.
+3. The compiled C functions execute directly inside the browser tab, and the UI parses the generated `.huffz` binary header to display top byte frequencies.
