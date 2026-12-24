@@ -280,7 +280,6 @@ int huff_decompress(const char *input_path, const char *output_path, HuffStats *
         stats->input_bytes = (in_size > 0) ? (uint64_t)in_size : 0;
         stats->output_bytes = original_size;
     }
-
     fclose(in);
     fclose(out);
     return 0;

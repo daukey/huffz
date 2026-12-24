@@ -1,0 +1,54 @@
+name: Build WASM & Deploy Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Emscripten
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git /tmp/emsdk
+          /tmp/emsdk/emsdk install latest
+          /tmp/emsdk/emsdk activate latest
+
+      - name: Compile C core to WebAssembly
+        run: |
+          source /tmp/emsdk/emsdk_env.sh
+          mkdir -p _site
+          cp web/index.html _site/index.html
+          emcc -O2 -Iinclude src/huffman.c src/heap.c src/bitio.c web/wasm_bridge.c -o _site/huffz.js -s WASM=1 -s MODULARIZE=1 -s EXPORT_NAME="createHuffz" -s FORCE_FILESYSTEM=1 -s ALLOW_MEMORY_GROWTH=1 -s STACK_SIZE=5242880 -s EXPORTED_RUNTIME_METHODS="['FS','ccall']"
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "_site"
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -5,7 +5,7 @@ void bw_init(BitWriter *bw, FILE *file) {
     bw->buffer = 0;
     bw->bit_count = 0;
 }
-
+// 
 void bw_write_bit(BitWriter *bw, int bit) {
     bw->buffer = (uint8_t)((bw->buffer << 1) | (bit & 1));
     bw->bit_count++;
